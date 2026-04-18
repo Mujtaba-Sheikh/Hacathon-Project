@@ -1,0 +1,101 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Functions ---
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function emailVerified() { return request.auth.token.email_verified == true; }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    function isValidId(id) { 
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
+    }
+
+    // --- Entity Validations ---
+    
+    function isValidUser(data) {
+      return data.uid == request.auth.uid
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.email == request.auth.token.email
+        && data.roles is list && data.roles.size() > 0
+        && (!('trustScore' in data) || data.trustScore is number)
+        && (!('contributions' in data) || data.contributions is number);
+    }
+
+    function isValidRequest(data) {
+      return data.title is string && data.title.size() >= 5 && data.title.size() <= 200
+        && data.description is string && data.description.size() <= 5000
+        && data.category is string
+        && data.urgency in ['Low', 'Medium', 'High']
+        && data.status in ['Open', 'Solved']
+        && data.authorId == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidMessage(data) {
+      return data.text is string && data.text.size() > 0 && data.text.size() <= 1000
+        && data.senderId == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    // --- Match Blocks ---
+
+    // USERS
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && isValidUser(incoming()) 
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'location', 'skills', 'interests', 'avatarUrl', 'roles']);
+    }
+
+    // REQUESTS
+    match /requests/{requestId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidRequest(incoming()) && isValidId(requestId);
+      allow update: if isSignedIn() && (
+        // Author updates Title/Desc/Tags/Category/Urgency
+        (isOwner(existing().authorId) && isValidRequest(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'tags', 'category', 'urgency', 'status'])) ||
+        // Helper adding themselves to interested list
+        (incoming().diff(existing()).affectedKeys().hasOnly(['helperIds']) && incoming().helperIds.size() <= existing().helperIds.size() + 1)
+      );
+      allow delete: if isOwner(existing().authorId);
+    }
+
+    // CHATS (Participants isolation)
+    match /chats/{chatId} {
+      allow read, write: if isSignedIn() && (request.auth.uid in chatId.split('_'));
+      
+      match /messages/{messageId} {
+        allow read: if isSignedIn() && (request.auth.uid in chatId.split('_'));
+        allow create: if isSignedIn() && (request.auth.uid in chatId.split('_')) && isValidMessage(incoming());
+      }
+    }
+
+    // NOTIFICATIONS
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn() && isOwner(existing().recipientId);
+      allow delete: if isSignedIn() && isOwner(existing().recipientId);
+      // Notifications are typically created by server (system triggers), 
+      // but for client-side demo we might allow writes if metadata matches
+      allow create: if isSignedIn() && isOwner(incoming().recipientId);
+    }
+
+    // COMMUNITY LOUNGE (Global Messages)
+    match /global_messages/{messageId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidMessage(incoming());
+    }
+
+    // SYSTEM (Connection test)
+    match /system/{docId} {
+      allow read: if true;
+    }
+  }
+}

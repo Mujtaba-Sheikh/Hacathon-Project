@@ -1,0 +1,90 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "System users and their professional profiles",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "location": { "type": "string" },
+        "roles": { "type": "array", "items": { "type": "string", "enum": ["need_help", "can_help"] } },
+        "skills": { "type": "array", "items": { "type": "string" } },
+        "interests": { "type": "array", "items": { "type": "string" } },
+        "trustScore": { "type": "number" },
+        "contributions": { "type": "number" },
+        "badges": { "type": "array", "items": { "type": "string" } },
+        "avatarUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "roles"]
+    },
+    "Request": {
+      "title": "Help Request",
+      "description": "A request for help posted by a user",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "urgency": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "status": { "type": "string", "enum": ["Open", "Solved"] },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "helperIds": { "type": "array", "items": { "type": "string" } },
+        "aiSummary": { "type": "string" },
+        "location": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "category", "urgency", "authorId", "status"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A direct message between a requester and a helper",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string" },
+        "senderId": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "requestId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["text", "senderId", "receiverId", "requestId"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "System and activity notifications for users",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["status_change", "new_match", "reputation_boost", "new_request", "ai_insight"] },
+        "content": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "relatedId": { "type": "string" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "content", "recipientId", "isRead"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Stores user profile data"
+    },
+    "/requests/{requestId}": {
+      "schema": "Request",
+      "description": "Stores community help requests"
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Stores individual messages in a chat thread"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "Stores user-specific notifications"
+    }
+  }
+}
